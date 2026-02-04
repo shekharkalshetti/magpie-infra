@@ -1,20 +1,28 @@
 # Magpie AI - AWS Infrastructure Scripts
 
-Automated setup for deploying Magpie AI LLM monitoring platform on AWS EC2 G5 Spot instances.
+Automated setup for deploying Magpie AI LLM monitoring platform on AWS EC2 Spot instances with GPU support.
 
 ## 🎯 What This Does
 
 - Creates AWS infrastructure (EC2 Spot, Security Group, Key Pair)
-- Launches G5.2xlarge instance with NVIDIA A10G GPU
+- Launches g4dn.2xlarge instance with NVIDIA T4 GPU (16GB)
 - Installs Docker, NVIDIA drivers, and dependencies
 - Deploys Dockerized application stack (FastAPI + PostgreSQL + Redis + vLLM)
+- **Automatically creates admin user, demo project, and API keys**
+- Deploys demo frontend and backend with pre-configured credentials
 - Provides clean teardown of all resources
+
+## 🔑 API Key Management
+
+The deployment **automatically generates** a demo project and API key during bootstrap.
+No manual configuration needed! See [API_KEY_MANAGEMENT.md](./API_KEY_MANAGEMENT.md) for details.
 
 ## 💰 Cost
 
-- **Running**: ~$0.40-0.60/hour (Spot instance)
+- **Running**: ~$0.25-0.35/hour (g4dn.2xlarge Spot instance, 50-55% savings vs on-demand)
+- **On-Demand Price**: $0.752/hour
 - **Stopped**: $0.00/hour (all resources deleted after teardown)
-- **Storage**: Minimal (EBS volumes deleted on termination)
+- **Storage**: ~$20/month (200GB gp3)
 
 ## 📋 Prerequisites
 

@@ -190,6 +190,24 @@ resource "aws_security_group" "magpie" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
+  # Demo Backend
+  ingress {
+    description = "Demo Backend"
+    from_port   = 8001
+    to_port     = 8001
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  # Demo Frontend
+  ingress {
+    description = "Demo Frontend"
+    from_port   = 3001
+    to_port     = 3001
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
   # Outbound - allow all
   egress {
     description = "All outbound"
@@ -211,9 +229,10 @@ resource "aws_security_group" "magpie" {
 
 locals {
   user_data = templatefile("${path.module}/user_data.sh", {
-    git_repo     = var.git_repo
-    git_branch   = var.git_branch
-    admin_email  = var.admin_email
+    git_repo       = var.git_repo
+    git_branch     = var.git_branch
+    admin_email    = var.admin_email
+    openai_api_key = var.openai_api_key
   })
 }
 

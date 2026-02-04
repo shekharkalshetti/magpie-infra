@@ -142,24 +142,39 @@ chown ubuntu:ubuntu .env
 # Save credentials for user
 cat > /home/ubuntu/magpie-credentials.txt << EOF
 ================================================
-Magpie AI - Admin Credentials
+Magpie AI - Deployment Information
 ================================================
 Generated: $(date)
 
-Public IP:  $PUBLIC_IP
-Admin Email: ${admin_email}
-Admin Password: $ADMIN_PASSWORD
+Server Information:
+  Public IP:  $PUBLIC_IP
 
-Access Points:
+Backend Access:
   API Docs:   http://$PUBLIC_IP/docs
   Health:     http://$PUBLIC_IP/health
   Direct API: http://$PUBLIC_IP:8000
 
-View Logs:
-  docker compose logs -f
+Admin Credentials:
+  Email:      ${admin_email}
+  Password:   $ADMIN_PASSWORD
+
+Demo Application:
+  Frontend:   http://$PUBLIC_IP:3001
+  Backend:    http://$PUBLIC_IP:8001
+  Project ID: $DEMO_PROJECT_ID
+  API Key:    $DEMO_API_KEY
+
+Useful Commands:
+  View logs:       docker compose logs -f
+  Restart:         docker compose restart
+  Stop all:        docker compose down
+  Start all:       docker compose up -d
+  
+  Demo backend:    journalctl -u demo-backend -f
+  Demo frontend:   journalctl -u demo-frontend -f
 
 Teardown:
-  From your local machine: terraform destroy
+  From your local machine: cd infra && ./destroy.sh
 ================================================
 EOF
 
@@ -181,13 +196,107 @@ echo "Waiting for services to be ready..."
 echo "================================================"
 sleep 30
 
-# Create admin user
-echo "Creating admin user..."
-sudo -u ubuntu docker compose exec -T api python -m scripts.setup_admin || echo "⚠ Admin creation may have failed, check logs"
+# Run the backend setup script (creates admin, DB schema, etc)
+echo "Running backend setup script..."
+sudo -u ubuntu bash /home/ubuntu/magpie-backend/setup.sh || echo "⚠ Setup script may have issues"
+
+# Create a demo project and generate API key
+echo "Creating demo project and API key..."
+PROJECT_OUTPUT=$(sudo -u ubuntu docker compose exec -T api python -m scripts.create_project --name "Demo Project" --description "Auto-generated demo project" --generate-key 2>/dev/null)
+
+# Parse project ID (first line of output)
+DEMO_PROJECT_ID=$(echo "$PROJECT_OUTPUT" | head -n 1)
+# Parse API key (line starting with API_KEY:)
+DEMO_API_KEY=$(echo "$PROJECT_OUTPUT" | grep "^API_KEY:" | cut -d: -f2)
+
+if [ -z "$DEMO_PROJECT_ID" ] || [ -z "$DEMO_API_KEY" ]; then
+    echo "⚠ Warning: Failed to create demo project, using defaults"
+    DEMO_PROJECT_ID="demo-project-id"
+    DEMO_API_KEY="demo-api-key"
+else
+    echo "✓ Demo Project ID: $DEMO_PROJECT_ID"
+    echo "✓ Demo API Key: ${DEMO_API_KEY:0:20}..."
+fi
+
+echo "================================================"
+echo "Setting up Demo Application..."
+echo "================================================"
+
+# Install Node.js 20
+echo "Installing Node.js 20..."
+curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+apt-get install -y nodejs
+
+# Clone demo frontend
+cd /home/ubuntu
+echo "Cloning demo frontend..."
+sudo -u ubuntu git clone https://github.com/shekharkalshetti/magpie-frontend.git demo-frontend
+
+# Clone demo backend (from demo folder in main repo)
+echo "Setting up demo backend..."
+cd /home/ubuntu
+sudo -u ubuntu mkdir -p demo-backend
+cd magpie-backend
+if [ -d "demo" ]; then
+    sudo -u ubuntu cp -r demo/* /home/ubuntu/demo-backend/
+fi
+
+# Setup demo backend
+cd /home/ubuntu/demo-backend
+if [ -d "backend" ]; then
+    cd backend
+    sudo -u ubuntu python3 -m venv .venv
+    sudo -u ubuntu .venv/bin/pip install -q --upgrade pip
+    sudo -u ubuntu .venv/bin/pip install -q -r requirements.txt
+    sudo -u ubuntu .venv/bin/pip install -q magpie-ai
+    
+    # Create .env for demo backend
+    cat > .env << DEMO_ENV
+ENV=production
+HOST=0.0.0.0
+PORT=8001
+FRONTEND_URL=http://$PUBLIC_IP:3001
+OPENAI_API_KEY=${openai_api_key}
+OPENAI_MODEL=gpt-4o-mini
+MAGPIE_PROJECT_ID=$DEMO_PROJECT_ID
+MAGPIE_API_KEY=$DEMO_API_KEY
+MAGPIE_BACKEND_URL=http://$PUBLIC_IP:8000
+MAGPIE_LLM_URL=http://$PUBLIC_IP:8000/v1
+DEMO_ENV
+
+    chown ubuntu:ubuntu .env
+    
+    # Start demo backend
+    sudo -u ubuntu nohup .venv/bin/uvicorn src.main:app --host 0.0.0.0 --port 8001 > /var/log/demo-backend.log 2>&1 &
+fi
+
+# Setup demo frontend
+cd /home/ubuntu/demo-frontend
+if [ -d "frontend" ]; then
+    cd frontend
+    
+    # Create .env.local
+    cat > .env.local << DEMO_FRONTEND_ENV
+NEXT_PUBLIC_API_URL=http://$PUBLIC_IP:8001
+DEMO_FRONTEND_ENV
+
+    chown ubuntu:ubuntu .env.local
+    
+    # Install and build
+    sudo -u ubuntu npm install
+    sudo -u ubuntu npm run build
+    
+    # Start demo frontend
+    sudo -u ubuntu nohup npm start > /var/log/demo-frontend.log 2>&1 &
+fi
 
 echo "================================================"
 echo "Bootstrap Complete!"
 echo "================================================"
 echo "Credentials saved to: /home/ubuntu/magpie-credentials.txt"
 echo "View with: cat ~/magpie-credentials.txt"
+echo ""
+echo "Demo Project ID: $DEMO_PROJECT_ID"
+echo "Demo API Key: $DEMO_API_KEY"
+echo "Demo Frontend: http://$PUBLIC_IP:3001"
 echo "================================================"

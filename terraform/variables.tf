@@ -9,9 +9,9 @@ variable "aws_region" {
 }
 
 variable "instance_type" {
-  description = "EC2 instance type (G5 family for GPU)"
+  description = "EC2 instance type (G4/G5 family for GPU)"
   type        = string
-  default     = "g5.2xlarge"
+  default     = "g4dn.2xlarge"
 }
 
 variable "root_volume_size" {
@@ -60,6 +60,13 @@ variable "admin_email" {
   description = "Admin user email"
   type        = string
   default     = "admin@magpie.local"
+}
+
+variable "openai_api_key" {
+  description = "OpenAI API key for demo (optional)"
+  type        = string
+  default     = ""
+  sensitive   = true
 }
 
 variable "create_new_vpc" {
